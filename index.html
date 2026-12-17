@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<style>body{background:#111;color:#eee;font:16px sans-serif;margin:0}video{width:100%;background:#000}#log{font:12px monospace;white-space:pre-wrap;padding:8px}</style>
+</head><body>
+<video id="v" controls playsinline></video>
+<div id="log">loading shaka…</div>
+<script src="shaka-player.ui.js"></script>
+<script>
+var L=function(s){document.getElementById('log').textContent+=s+'\n'};
+var LA='https://71f2efe7.drm-fairplay-licensing.axprod.net/AcquireLicense';
+var CERT='https://d32mwdownw2w3q.cloudfront.net/rtmklik-fairplay.cer';
+var KID='0x010A963CBBC537858C6B342B2F87D600';
+var M3U8='https://d25tgymtnqzu8s.cloudfront.net/live/media0/tv1/HLS/tv1.m3u8?id=1';
+function toU8(b){return new Uint8Array(b)}
+async function token(){var r=await fetch('https://rtm-player.glueapi.io/latest/drm/token?kid='+KID);var j=await r.json();return j.token}
+async function cert(){var r=await fetch(CERT);return toU8(await r.arrayBuffer())}
+function init(){
+  shaka.polyfill.installAll();
+  var p=new shaka.Player();
+  window.__p=p;
+  L('shaka='+shaka.Player.version+' MSO='+!!window.ManagedMediaSource+' MSE='+!!window.MediaSource+' rmksaWrapped='+/sdCaps|HW/.test(String(navigator.requestMediaKeySystemAccess))+' cpSD='+!!(navigator.mediaCapabilities&&navigator.mediaCapabilities.__cpSD));
+  p.attach(document.getElementById('v')).then(async function(){
+    try{
+      var t=await token(); var c=await cert(); L('token='+t.slice(0,16)+' cert='+c.length);
+      p.configure({
+        streaming:{useNativeHlsForFairPlay:false},
+        drm:{servers:{'com.apple.fps':LA},advanced:{'com.apple.fps':{
+          serverCertificate:c,
+          headers:{'X-AxDRM-Message':t}
+        }}}
+      });
+      L('configured');
+      await p.load(M3U8);
+      L('loaded variants='+p.getVariantTracks().length+' keys='+JSON.stringify(p.getVariantTracks().map(function(x){return x.keySystem})));
+      await p.play(); L('play ok');
+    }catch(e){L('ERR '+(e.code||e.name)+' '+(e.message||'').slice(0,200))}
+  }).catch(function(e){L('attach ERR '+(e&&e.message||e))});
+}
+if(shaka&&shaka.Player) init(); else L('shaka missing');
+</script></body></html>
